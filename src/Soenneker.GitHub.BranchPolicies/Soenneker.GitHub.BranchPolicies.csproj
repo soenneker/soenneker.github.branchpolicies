@@ -46,8 +46,8 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Soenneker.Extensions.Task" Version="11.0.145" />
-        <PackageReference Include="Soenneker.Extensions.ValueTask" Version="11.0.138" />
-        <PackageReference Include="Soenneker.GitHub.Client" Version="11.0.2658" />
+        <PackageReference Include="Soenneker.Extensions.Task" Version="11.0.146" />
+        <PackageReference Include="Soenneker.Extensions.ValueTask" Version="11.0.139" />
+        <PackageReference Include="Soenneker.GitHub.Client" Version="11.0.2659" />
     </ItemGroup>
 </Project>
