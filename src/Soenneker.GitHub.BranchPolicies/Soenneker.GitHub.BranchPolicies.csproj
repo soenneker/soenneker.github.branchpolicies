@@ -48,6 +48,6 @@
     <ItemGroup>
         <PackageReference Include="Soenneker.Extensions.Task" Version="11.0.147" />
         <PackageReference Include="Soenneker.Extensions.ValueTask" Version="11.0.140" />
-        <PackageReference Include="Soenneker.GitHub.Client" Version="11.0.2661" />
+        <PackageReference Include="Soenneker.GitHub.Client" Version="11.0.2662" />
     </ItemGroup>
 </Project>
