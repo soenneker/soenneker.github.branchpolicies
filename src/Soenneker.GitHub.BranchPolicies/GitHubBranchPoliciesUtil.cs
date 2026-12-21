@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -26,25 +26,28 @@ public sealed class GitHubBranchPoliciesUtil : IGitHubBranchPoliciesUtil
 
     public async ValueTask<BranchProtectionSettings?> GetBranchPolicy(string repo, string owner, string branch = "main", CancellationToken cancellationToken = default)
     {
-        if (_logger.IsEnabled(LogLevel.Debug))
-            _logger.LogDebug("Getting branch policy for repository ({repo}) for branch ({branch}) ...", repo, branch);
+        GitHubClient client = await _gitHubClientUtil.Get(cancellationToken).NoSync();
+        return await ReadBranchPolicy(client, repo, owner, branch).NoSync();
+    }
+
+    private async ValueTask<BranchProtectionSettings?> ReadBranchPolicy(GitHubClient client, string repo, string owner, string branch)
+    {
+        GitHubBranchPoliciesLog.Get(_logger, repo, branch, null);
 
         try
         {
-            BranchProtectionSettings? branchPolicy = await (await _gitHubClientUtil.Get(cancellationToken).NoSync()).Repository.Branch.GetBranchProtection(owner, repo, branch).NoSync();
-            return branchPolicy;
+            return await client.Repository.Branch.GetBranchProtection(owner, repo, branch).NoSync();
         }
         catch (NotFoundException)
         {
-            if (_logger.IsEnabled(LogLevel.Debug))
-                _logger.LogDebug("Branch protection not found for repository ({repo}) for branch ({branch})", repo, branch);
+            GitHubBranchPoliciesLog.NotFound(_logger, repo, branch, null);
             return null;
         }
     }
 
     public async ValueTask AddBranchStatusCheckPolicy(string repo, string owner, List<string> contexts, string branch = "main", CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Adding branch status check policy for branch ('{branch}')...", branch);
+        GitHubBranchPoliciesLog.AddStatusChecks(_logger, branch, null);
 
         var requiredStatusChecksUpdate = new BranchProtectionRequiredStatusChecksUpdate(false, contexts);
         await (await _gitHubClientUtil.Get(cancellationToken).NoSync()).Repository.Branch
@@ -54,9 +57,10 @@ public sealed class GitHubBranchPoliciesUtil : IGitHubBranchPoliciesUtil
 
     public async ValueTask AddBranchReviewPolicy(string repo, string owner, string branch = "main", CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Adding branch review policy for branch ('{branch}')...", branch);
+        GitHubBranchPoliciesLog.AddReview(_logger, branch, null);
 
-        BranchProtectionSettings? existing = await GetBranchPolicy(repo, owner, branch, cancellationToken).NoSync();
+        GitHubClient client = await _gitHubClientUtil.Get(cancellationToken).NoSync();
+        BranchProtectionSettings? existing = await ReadBranchPolicy(client, repo, owner, branch).NoSync();
 
         var requiredReviewsUpdate = new BranchProtectionRequiredReviewsUpdate(false, true, 1,
             existing?.RequiredPullRequestReviews?.RequireLastPushApproval ?? false);
@@ -80,12 +84,13 @@ public sealed class GitHubBranchPoliciesUtil : IGitHubBranchPoliciesUtil
             existing?.RequiredConversationResolution?.Enabled ?? false,
             existing?.LockBranch?.Enabled ?? false);
 
-        await (await _gitHubClientUtil.Get(cancellationToken).NoSync()).Repository.Branch.UpdateBranchProtection(owner, repo, branch, settings).NoSync();
+        cancellationToken.ThrowIfCancellationRequested();
+        await client.Repository.Branch.UpdateBranchProtection(owner, repo, branch, settings).NoSync();
     }
 
     public async ValueTask DeleteBranchPolicy(string repo, string owner, string branch = "main", CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Removing branch policy for repository ({repo}) for branch ({branch}) ...", repo, branch);
+        GitHubBranchPoliciesLog.Delete(_logger, repo, branch, null);
 
         await (await _gitHubClientUtil.Get(cancellationToken).NoSync()).Repository.Branch.DeleteBranchProtection(owner, repo, branch).NoSync();
     }
@@ -95,16 +100,18 @@ public sealed class GitHubBranchPoliciesUtil : IGitHubBranchPoliciesUtil
         if (restrictions == null)
             return null;
 
-        var teams = new BranchProtectionTeamCollection(restrictions.Teams
-            .Where(static team => !string.IsNullOrEmpty(team.Slug))
-            .Select(static team => team.Slug)
-            .ToList());
+        var slugs = new List<string>(restrictions.Teams.Count);
+        foreach (var team in restrictions.Teams)
+            if (!string.IsNullOrEmpty(team.Slug))
+                slugs.Add(team.Slug);
 
-        var users = new BranchProtectionUserCollection(restrictions.Users
-            .Where(static user => !string.IsNullOrEmpty(user.Login))
-            .Select(static user => user.Login)
-            .ToList());
+        var logins = new List<string>(restrictions.Users.Count);
+        foreach (var user in restrictions.Users)
+            if (!string.IsNullOrEmpty(user.Login))
+                logins.Add(user.Login);
 
+        var teams = new BranchProtectionTeamCollection(slugs);
+        var users = new BranchProtectionUserCollection(logins);
         return new BranchProtectionPushRestrictionsUpdate(teams, users);
     }
 }
